@@ -59,7 +59,7 @@ describe("Link requests across asynchronous changes", () => {
     let current = true;
     const pending = main.openTarget(
       { filePath: path.join(__dirname, "fixtures/source.md") },
-      { isCurrent: () => current },
+      { ...main.captureRequest(editor), isCurrent: () => current },
     );
     current = false;
     await pending;

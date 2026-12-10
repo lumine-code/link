@@ -21,12 +21,16 @@ describe("Markdown file links", () => {
     spyOn(lumine.shell, "openExternal").and.resolveTo();
   });
 
+  afterEach(async () => {
+    await lumine.workspace.discardEditorWindows();
+  });
+
   async function openEditor(text, filePath = sourcePath) {
     const editor = await lumine.workspace.open(filePath);
     editor.setGrammar(lumine.grammars.grammarForScopeName("source.gfm"));
     const mode = editor.getBuffer().getLanguageMode();
     await mode.ready;
-    editor.setText(text);
+    if (text !== undefined) editor.setText(text);
     await mode.atTransactionEnd();
     return editor;
   }
@@ -108,6 +112,74 @@ describe("Markdown file links", () => {
     await conditionPromise(() => lumine.workspace.getActiveTextEditor()?.getPath() === targetPath);
 
     expect(lumine.shell.openExternal).not.toHaveBeenCalled();
+  });
+
+  it("keeps a local link in its detached editor's pane after focus moves to the main window", async () => {
+    const workspace = lumine.workspace;
+    jasmine.attachToDOM(workspace.getElement());
+    const editor = await openEditor("[integration](text-buffer-tree-sitter.md)");
+    const sourcePane = workspace.paneForItem(editor);
+    const detached = await workspace.detachPane(sourcePane);
+    const result = Promise.withResolvers();
+    spyOn(editor, "analyzeSyntax").and.returnValue(result.promise);
+    const opening = lumine.commands.dispatch(editor.getElement(), "link:open");
+    try {
+      expect(editor.analyzeSyntax).toHaveBeenCalledTimes(1);
+      workspace.getMainWindow().getEditorContainer().getActivePane().activate();
+    } finally {
+      result.resolve({
+        range: [
+          [0, 0],
+          [0, 41],
+        ],
+        destination: "text-buffer-tree-sitter.md",
+        destinationSyntax: "markdown",
+        markdown: true,
+      });
+    }
+
+    await opening;
+
+    const destination = workspace.paneForURI(targetPath);
+    expect(destination).toBe(sourcePane);
+    expect(destination?.getContainer().getWindow()).toBe(detached);
+  });
+
+  it("cancels a held Hyperclick open after the source editor leaves its pane", async () => {
+    const workspace = lumine.workspace;
+    const editor = await openEditor("[integration](text-buffer-tree-sitter.md)");
+    const source = workspace.paneForItem(editor);
+    const suggestion = await query(editor, "tree");
+    const completed = Promise.withResolvers();
+    const open = spyOn(workspace, "open").and.returnValue(completed.promise);
+    const opening = suggestion.callback();
+    try {
+      await conditionPromise(() => open.calls.any(), "local link passed to workspace");
+      const [filePath, options] = open.calls.mostRecent().args;
+      expect(filePath).toBe(targetPath);
+      expect(options.pane).toBe(source);
+      expect(options.signal.aborted).toBe(false);
+      source.moveItemToPane(editor, source.splitRight());
+      expect(options.signal.aborted).toBe(true);
+    } finally {
+      completed.resolve();
+      await opening;
+    }
+  });
+
+  it("finishes opening when the destination replaces its pending source tab", async () => {
+    const workspace = lumine.workspace;
+    const editor = await openEditor();
+    const source = workspace.paneForItem(editor);
+    const suggestion = await query(editor, "tree", 2);
+    source.setPendingItem(editor);
+
+    await suggestion.callback();
+
+    const opened = source.itemForURI(targetPath);
+    expect(opened?.getPath()).toBe(targetPath);
+    expect(source.getActiveItem()).toBe(opened);
+    await conditionPromise(() => editor.isDestroyed(), "pending source editor replaced");
   });
 
   it("declines prose filenames, unresolved references, and unsafe schemes", async () => {
