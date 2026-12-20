@@ -97,48 +97,36 @@ describe("links in IPython strings", () => {
     workspace.style.height = "300px";
     jasmine.attachToDOM(workspace);
     await openString();
-    editor.setSoftWrapped(true);
+    editor.update({ softWrapped: true, softWrapMaxColumn: 44 });
     editor.setCursorBufferPosition([0, 0]);
     const element = editor.getElement();
     const component = element.getComponent();
     component.updateSync();
     await editor.languageMode.refresh?.();
-    component.updateSync();
     const clickedPosition = position("pdf");
-    let screenPosition, target, clientX, clientY;
+    editor.scrollToBufferPosition(clickedPosition, { mode: "nearest" });
+    let target, clientX, clientY;
     await conditionPromise(() => {
-      editor.scrollToBufferPosition(clickedPosition, { mode: "nearest" });
       component.updateSync();
-      const beforeMeasurement = editor.screenPositionForBufferPosition(clickedPosition);
-      const pixelPosition = element.pixelPositionForBufferPosition(clickedPosition);
-      screenPosition = editor.screenPositionForBufferPosition(clickedPosition);
-      // Pixel measurement may render a newly measured wrap width. Use one
-      // settled geometry for the painted token and the actual mouse hit test.
-      if (!screenPosition.isEqual(beforeMeasurement)) return false;
-      target = component.refs.lineTiles.querySelector(
-        `[data-screen-row="${screenPosition.row}"]:not([data-off-screen]) .syntax--markup.syntax--underline.syntax--link`,
+      const { row } = editor.screenPositionForBufferPosition(clickedPosition);
+      target = element.querySelector(
+        `[data-screen-row="${row}"]:not([data-off-screen]) .syntax--markup.syntax--underline.syntax--link`,
       );
-      const linesRect = component.refs.lineTiles.getBoundingClientRect();
+      if (!target) return false;
+
+      // Click inside the actual visible part of the rendered token.
+      const token = target.getBoundingClientRect();
       const viewport = component.refs.scrollContainer.getBoundingClientRect();
-      clientX =
-        linesRect.left +
-        pixelPosition.left -
-        (component.renderOriginLeft || 0) +
-        component.getBaseCharacterWidth() * 0.2;
-      clientY =
-        linesRect.top +
-        pixelPosition.top -
-        component.renderOriginTop +
-        component.getLineHeight() / 2;
-      return (
-        target &&
-        clientX >= viewport.left &&
-        clientX < viewport.right &&
-        clientY >= viewport.top &&
-        clientY < viewport.bottom
-      );
+      const left = Math.max(token.left, viewport.left);
+      const right = Math.min(token.right, viewport.right);
+      const top = Math.max(token.top, viewport.top);
+      const bottom = Math.min(token.bottom, viewport.bottom);
+      if (left >= right || top >= bottom) return false;
+      clientX = (left + right) / 2;
+      clientY = (top + bottom) / 2;
+      return true;
     }, "wrapped URL is painted at its current visible position");
-    expect(screenPosition.row).toBeGreaterThan(
+    expect(editor.screenPositionForBufferPosition(clickedPosition).row).toBeGreaterThan(
       editor.screenPositionForBufferPosition(urlRange().start).row,
     );
     expect(target).not.toBeNull();
