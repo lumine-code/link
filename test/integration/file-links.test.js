@@ -1,7 +1,9 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { Range } = require("lumine");
-const filePathForLink = require("../lib/file-link");
+const filePathForLink = require("../../lib/file-link");
 
 describe("Markdown file links", () => {
   // Processing fixtures use a real grammar; None deliberately disables this package.
@@ -9,16 +11,16 @@ describe("Markdown file links", () => {
     await lumine.packages.activatePackage("language-text");
   });
 
-  const sourcePath = path.join(__dirname, "fixtures", "source.md");
-  const targetPath = path.join(__dirname, "fixtures", "text-buffer-tree-sitter.md");
-  const encodedPath = path.join(__dirname, "fixtures", "more", "guide (draft)#1.md");
+  const sourcePath = path.join(__dirname, "../fixtures", "source.md");
+  const targetPath = path.join(__dirname, "../fixtures", "text-buffer-tree-sitter.md");
+  const encodedPath = path.join(__dirname, "../fixtures", "more", "guide (draft)#1.md");
   let main, provider;
 
-  beforeEach(async () => {
+  beforeEach(async (t) => {
     await lumine.packages.activatePackage("language-gfm");
     main = (await lumine.packages.activatePackage("link")).mainModule;
     provider = main.provideHyperclick();
-    spyOn(lumine.shell, "openExternal").and.resolveTo();
+    t.mock.method(lumine.shell, "openExternal", async () => {});
   });
 
   afterEach(async () => {
@@ -37,7 +39,7 @@ describe("Markdown file links", () => {
 
   function query(editor, text, row = 0) {
     const column = editor.lineTextForBufferRow(row).indexOf(text);
-    expect(column).toBeGreaterThanOrEqual(0);
+    assert.ok(column >= 0);
     return provider.getSuggestionForWord(
       editor,
       text,
@@ -83,12 +85,12 @@ describe("Markdown file links", () => {
         name === "parent-relative" ? encodedPath : sourcePath,
       );
       const suggestion = await query(editor, word);
-      expect(suggestion).toBeDefined();
+      assert.notEqual(suggestion, undefined);
 
       await suggestion.callback();
 
-      expect(lumine.workspace.getActiveTextEditor().getPath()).toBe(expectedPath);
-      expect(lumine.shell.openExternal).not.toHaveBeenCalled();
+      assert.equal(lumine.workspace.getActiveTextEditor().getPath(), expectedPath);
+      assert.equal(lumine.shell.openExternal.mock.callCount(), 0);
     });
   }
 
@@ -100,8 +102,8 @@ describe("Markdown file links", () => {
 
     await suggestion.callback();
 
-    expect(lumine.workspace.getActiveTextEditor().getPath()).toBe(targetPath);
-    expect(editor.getCursorBufferPosition()).toEqual([0, 0]);
+    assert.equal(lumine.workspace.getActiveTextEditor().getPath(), targetPath);
+    assert.deepEqual(editor.getCursorBufferPosition().serialize(), [0, 0]);
   });
 
   it("follows a local link through its editor command", async () => {
@@ -111,20 +113,20 @@ describe("Markdown file links", () => {
     lumine.commands.dispatch(editor.getElement(), "link:open");
     await conditionPromise(() => lumine.workspace.getActiveTextEditor()?.getPath() === targetPath);
 
-    expect(lumine.shell.openExternal).not.toHaveBeenCalled();
+    assert.equal(lumine.shell.openExternal.mock.callCount(), 0);
   });
 
-  it("keeps a local link in its detached editor's pane after focus moves to the main window", async () => {
+  it("keeps a local link in its detached editor's pane after focus moves to the main window", async (t) => {
     const workspace = lumine.workspace;
-    jasmine.attachToDOM(workspace.getElement());
+    globalThis.attachToDOM(workspace.getElement());
     const editor = await openEditor("[integration](text-buffer-tree-sitter.md)");
     const sourcePane = workspace.paneForItem(editor);
     const detached = await workspace.detachPane(sourcePane);
     const result = Promise.withResolvers();
-    spyOn(editor, "analyzeSyntax").and.returnValue(result.promise);
+    t.mock.method(editor, "analyzeSyntax", () => result.promise);
     const opening = lumine.commands.dispatch(editor.getElement(), "link:open");
     try {
-      expect(editor.analyzeSyntax).toHaveBeenCalledTimes(1);
+      assert.equal(editor.analyzeSyntax.mock.callCount(), 1);
       workspace.getMainWindow().getEditorContainer().getActivePane().activate();
     } finally {
       result.resolve({
@@ -141,26 +143,26 @@ describe("Markdown file links", () => {
     await opening;
 
     const destination = workspace.paneForURI(targetPath);
-    expect(destination).toBe(sourcePane);
-    expect(destination?.getContainer().getWindow()).toBe(detached);
+    assert.equal(destination, sourcePane);
+    assert.equal(destination?.getContainer().getWindow(), detached);
   });
 
-  it("cancels a held Hyperclick open after the source editor leaves its pane", async () => {
+  it("cancels a held Hyperclick open after the source editor leaves its pane", async (t) => {
     const workspace = lumine.workspace;
     const editor = await openEditor("[integration](text-buffer-tree-sitter.md)");
     const source = workspace.paneForItem(editor);
     const suggestion = await query(editor, "tree");
     const completed = Promise.withResolvers();
-    const open = spyOn(workspace, "open").and.returnValue(completed.promise);
+    const open = t.mock.method(workspace, "open", () => completed.promise);
     const opening = suggestion.callback();
     try {
-      await conditionPromise(() => open.calls.any(), "local link passed to workspace");
-      const [filePath, options] = open.calls.mostRecent().args;
-      expect(filePath).toBe(targetPath);
-      expect(options.pane).toBe(source);
-      expect(options.signal.aborted).toBe(false);
+      await conditionPromise(() => open.mock.callCount() > 0, "local link passed to workspace");
+      const [filePath, options] = open.mock.calls.at(-1).arguments;
+      assert.equal(filePath, targetPath);
+      assert.equal(options.pane, source);
+      assert.equal(options.signal.aborted, false);
       source.moveItemToPane(editor, source.splitRight());
-      expect(options.signal.aborted).toBe(true);
+      assert.equal(options.signal.aborted, true);
     } finally {
       completed.resolve();
       await opening;
@@ -177,8 +179,8 @@ describe("Markdown file links", () => {
     await suggestion.callback();
 
     const opened = source.itemForURI(targetPath);
-    expect(opened?.getPath()).toBe(targetPath);
-    expect(source.getActiveItem()).toBe(opened);
+    assert.equal(opened?.getPath(), targetPath);
+    assert.equal(source.getActiveItem(), opened);
     await conditionPromise(() => editor.isDestroyed(), "pending source editor replaced");
   });
 
@@ -187,48 +189,58 @@ describe("Markdown file links", () => {
       '"text-buffer-tree-sitter.md"\n[click][missing]\n[click](javascript:alert(1))',
     );
 
-    expect(await query(editor, "tree")).toBeUndefined();
-    expect(await query(editor, "missing", 1)).toBeUndefined();
-    expect(await query(editor, "javascript", 2)).toBeUndefined();
+    assert.equal(await query(editor, "tree"), undefined);
+    assert.equal(await query(editor, "missing", 1), undefined);
+    assert.equal(await query(editor, "javascript", 2), undefined);
   });
 
   it("does not resolve relative paths from an unsaved document", async () => {
     const editor = await openEditor("[integration](text-buffer-tree-sitter.md)", null);
 
-    expect(await query(editor, "tree")).toBeUndefined();
+    assert.equal(await query(editor, "tree"), undefined);
   });
 
   for (const destination of ["missing.md", "more"]) {
-    it(`warns instead of opening a non-file target: ${destination}`, async () => {
+    it(`warns instead of opening a non-file target: ${destination}`, async (t) => {
       const editor = await openEditor(`[target](${destination})`);
       const suggestion = await query(editor, destination);
-      expect(suggestion).toBeDefined();
-      spyOn(lumine.workspace, "open").and.callThrough();
-      spyOn(lumine.notifications, "addWarning");
+      assert.notEqual(suggestion, undefined);
+      t.mock.method(lumine.workspace, "open");
+      t.mock.method(lumine.notifications, "addWarning", () => {});
 
       await suggestion.callback();
 
-      expect(lumine.workspace.open).not.toHaveBeenCalled();
-      expect(lumine.notifications.addWarning.calls.count()).toBe(1);
-      const [message, options] = lumine.notifications.addWarning.calls.mostRecent().args;
-      expect(message).toBe("Unable to open the link.");
-      expect(options.dismissable).toBeTrue();
-      expect(options.detail).toContain(destination === "more" ? "not a file" : "ENOENT");
+      assert.equal(lumine.workspace.open.mock.callCount(), 0);
+      assert.equal(lumine.notifications.addWarning.mock.callCount(), 1);
+      const [message, options] = lumine.notifications.addWarning.mock.calls.at(-1).arguments;
+      assert.equal(message, "Unable to open the link.");
+      assert.equal(options.dismissable, true);
+      assert.ok(options.detail.includes(destination === "more" ? "not a file" : "ENOENT"));
     });
   }
 
-  it("reports an editor opener failure", async () => {
+  it("reports an editor opener failure", async (t) => {
     const editor = await openEditor("[integration](text-buffer-tree-sitter.md)");
     const suggestion = await query(editor, "tree");
-    spyOn(lumine.workspace, "open").and.rejectWith(new Error("opener unavailable"));
-    spyOn(lumine.notifications, "addWarning");
+    t.mock.method(lumine.workspace, "open", async () => {
+      throw new Error("opener unavailable");
+    });
+    t.mock.method(lumine.notifications, "addWarning", () => {});
 
     await suggestion.callback();
 
-    expect(lumine.notifications.addWarning).toHaveBeenCalledOnceWith("Unable to open the link.", {
-      detail: "opener unavailable",
-      dismissable: true,
-    });
+    assert.deepEqual(
+      lumine.notifications.addWarning.mock.calls.map((call) => call.arguments),
+      [
+        [
+          "Unable to open the link.",
+          {
+            detail: "opener unavailable",
+            dismissable: true,
+          },
+        ],
+      ],
+    );
   });
 
   it("rejects invalid encodings, remote schemes, and unbased paths", () => {
@@ -241,10 +253,10 @@ describe("Markdown file links", () => {
       "data:text/plain,content",
       "#heading",
     ]) {
-      expect(filePathForLink(destination, sourcePath)).toBeUndefined();
+      assert.equal(filePathForLink(destination, sourcePath), undefined);
     }
-    expect(filePathForLink("guide.md")).toBeUndefined();
-    expect(filePathForLink(pathToFileURL(targetPath).href)).toBe(targetPath);
-    expect(filePathForLink(targetPath)).toBe(targetPath);
+    assert.equal(filePathForLink("guide.md"), undefined);
+    assert.equal(filePathForLink(pathToFileURL(targetPath).href), targetPath);
+    assert.equal(filePathForLink(targetPath), targetPath);
   });
 });

@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { Range } = require("lumine");
 
 const URL =
@@ -12,11 +14,11 @@ describe("links in IPython strings", () => {
 
   let main, editor, popup;
 
-  beforeEach(async () => {
+  beforeEach(async (t) => {
     for (const name of ["language-hyperlink", "language-python", "language-ipython", "link"])
       await lumine.packages.activatePackage(name);
     main = lumine.packages.getActivePackage("link").mainModule;
-    spyOn(lumine.shell, "openExternal").and.resolveTo();
+    t.mock.method(lumine.shell, "openExternal", async () => {});
   });
 
   afterEach(() => {
@@ -37,7 +39,7 @@ describe("links in IPython strings", () => {
 
   function position(text) {
     const column = editor.lineTextForBufferRow(1).indexOf(text);
-    expect(column).toBeGreaterThanOrEqual(0);
+    assert.ok(column >= 0);
     return [1, column];
   }
 
@@ -50,27 +52,33 @@ describe("links in IPython strings", () => {
     await openString();
     const range = urlRange();
     const target = await main.targetAtPosition(editor, position("dot.ca.gov"));
-    expect(target).toEqual({ range, url: URL });
-    expect(editor.scopeDescriptorForBufferPosition(range.start).getScopesArray()).toContain(
-      LINK_SCOPE,
+    assert.deepEqual(target, { range, url: URL });
+    assert.ok(
+      editor.scopeDescriptorForBufferPosition(range.start).getScopesArray().includes(LINK_SCOPE),
     );
-    expect(editor.scopeDescriptorForBufferPosition(range.end).getScopesArray()).not.toContain(
-      LINK_SCOPE,
+    assert.ok(
+      !editor.scopeDescriptorForBufferPosition(range.end).getScopesArray().includes(LINK_SCOPE),
     );
-    expect(await main.targetAtPosition(editor, range.end)).toBeUndefined();
-    expect(
-      editor.scopeDescriptorForBufferPosition(position("Caltrans")).getScopesArray(),
-    ).not.toContain(LINK_SCOPE);
-    expect(await main.targetAtPosition(editor, position("Caltrans"))).toBeUndefined();
+    assert.equal(await main.targetAtPosition(editor, range.end), undefined);
+    assert.ok(
+      !editor
+        .scopeDescriptorForBufferPosition(position("Caltrans"))
+        .getScopesArray()
+        .includes(LINK_SCOPE),
+    );
+    assert.equal(await main.targetAtPosition(editor, position("Caltrans")), undefined);
 
     editor.setCursorBufferPosition(position("pdf"));
     await lumine.commands.dispatch(editor.getElement(), "link:open");
-    expect(lumine.shell.openExternal).toHaveBeenCalledOnceWith(URL);
+    assert.deepEqual(
+      lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
+      [[URL]],
+    );
 
-    lumine.shell.openExternal.calls.reset();
+    lumine.shell.openExternal.mock.resetCalls();
     editor.setCursorBufferPosition(position("Caltrans"));
     await lumine.commands.dispatch(editor.getElement(), "link:open");
-    expect(lumine.shell.openExternal).not.toHaveBeenCalled();
+    assert.equal(lumine.shell.openExternal.mock.callCount(), 0);
   });
 
   it("offers the same destination and exact range through hyperclick", async () => {
@@ -83,19 +91,22 @@ describe("links in IPython strings", () => {
         word,
         new Range(start, [start[0], start[1] + word.length]),
       );
-      expect(suggestion).toBeDefined();
-      expect(suggestion.range).toEqual(urlRange());
+      assert.notEqual(suggestion, undefined);
+      assert.deepEqual(suggestion.range, urlRange());
       await suggestion.callback();
-      expect(lumine.shell.openExternal).toHaveBeenCalledOnceWith(URL);
-      lumine.shell.openExternal.calls.reset();
+      assert.deepEqual(
+        lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
+        [[URL]],
+      );
+      lumine.shell.openExternal.mock.resetCalls();
     }
   });
 
-  it("opens the right-clicked wrapped URL while preserving a cursor elsewhere", async () => {
+  it("opens the right-clicked wrapped URL while preserving a cursor elsewhere", async (t) => {
     const workspace = lumine.workspace.getElement();
     workspace.style.width = "560px";
     workspace.style.height = "300px";
-    jasmine.attachToDOM(workspace);
+    globalThis.attachToDOM(workspace);
     await openString();
     editor.update({ softWrapped: true, softWrapMaxColumn: 44 });
     editor.setCursorBufferPosition([0, 0]);
@@ -126,23 +137,30 @@ describe("links in IPython strings", () => {
       clientY = (top + bottom) / 2;
       return true;
     }, "wrapped URL is painted at its current visible position");
-    expect(editor.screenPositionForBufferPosition(clickedPosition).row).toBeGreaterThan(
-      editor.screenPositionForBufferPosition(urlRange().start).row,
+    assert.ok(
+      editor.screenPositionForBufferPosition(clickedPosition).row >
+        editor.screenPositionForBufferPosition(urlRange().start).row,
     );
-    expect(target).not.toBeNull();
+    assert.notEqual(target, null);
     popup = lumine.contextMenu.showForEvent({
       target,
       clientX,
       clientY,
     });
     const item = popup.rootList.items.find((item) => item.template.command === "link:open");
-    expect(item).toBeDefined();
-    spyOn(main, "openLink").and.callThrough();
+    assert.notEqual(item, undefined);
+    t.mock.method(main, "openLink");
     item.element.click();
-    await conditionPromise(() => main.openLink.calls.count() > 0, "context-menu command dispatch");
-    await main.openLink.calls.mostRecent().returnValue;
-    expect(lumine.shell.openExternal).toHaveBeenCalledOnceWith(URL);
-    expect(editor.getCursorBufferPosition()).toEqual([0, 0]);
+    await conditionPromise(
+      () => main.openLink.mock.callCount() > 0,
+      "context-menu command dispatch",
+    );
+    await main.openLink.mock.calls.at(-1).result;
+    assert.deepEqual(
+      lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
+      [[URL]],
+    );
+    assert.deepEqual(editor.getCursorBufferPosition().serialize(), [0, 0]);
   });
 
   it("updates the destination after inserting and removing a TeX label", async () => {
@@ -150,13 +168,13 @@ describe("links in IPython strings", () => {
     const end = urlRange().end;
     editor.getBuffer().insert(end, "}{Caltrans");
     await editor.languageMode.atTransactionEnd();
-    expect(await main.targetAtPosition(editor, position("dot.ca.gov"))).toEqual({
+    assert.deepEqual(await main.targetAtPosition(editor, position("dot.ca.gov")), {
       range: urlRange(),
       url: URL,
     });
     editor.getBuffer().delete(new Range(end, end.translate([0, "}{Caltrans".length])));
     await editor.languageMode.atTransactionEnd();
-    expect(await main.targetAtPosition(editor, position("dot.ca.gov"))).toEqual({
+    assert.deepEqual(await main.targetAtPosition(editor, position("dot.ca.gov")), {
       range: urlRange(),
       url: URL,
     });
@@ -165,7 +183,7 @@ describe("links in IPython strings", () => {
   it("preserves percent-encoded braces in the URL", async () => {
     const url = "https://example.com/%7Bdocument%7D.pdf?filter=%7Bvalue%7D";
     await openString(String.raw`\href{${url}}{Document}`);
-    expect(await main.targetAtPosition(editor, position("example"))).toEqual({
+    assert.deepEqual(await main.targetAtPosition(editor, position("example")), {
       range: urlRange(url),
       url,
     });
@@ -176,7 +194,10 @@ describe("links in IPython strings", () => {
     await openString(url);
     editor.setCursorBufferPosition(position("example"));
     await lumine.commands.dispatch(editor.getElement(), "link:open");
-    expect(lumine.shell.openExternal).toHaveBeenCalledOnceWith(url);
+    assert.deepEqual(
+      lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
+      [[url]],
+    );
   });
 
   it("preserves a literal backslash escape in a Python URL query", async () => {
@@ -184,6 +205,9 @@ describe("links in IPython strings", () => {
     await openString(url);
     editor.setCursorBufferPosition(position("example"));
     await lumine.commands.dispatch(editor.getElement(), "link:open");
-    expect(lumine.shell.openExternal).toHaveBeenCalledOnceWith(url);
+    assert.deepEqual(
+      lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
+      [[url]],
+    );
   });
 });

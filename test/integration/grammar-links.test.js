@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { Range } = require("lumine");
 
 const URL = "https://example.com/manual.pdf?q=1&part=2#section";
@@ -368,11 +370,11 @@ describe("links across registered host grammars", () => {
 
   let main, editor;
 
-  beforeEach(async () => {
+  beforeEach(async (t) => {
     await lumine.packages.activatePackage("language-hyperlink");
     const pack = await lumine.packages.activatePackage("link");
     main = pack.mainModule;
-    spyOn(lumine.shell, "openExternal").and.resolveTo();
+    t.mock.method(lumine.shell, "openExternal", async () => {});
   });
 
   afterEach(() => editor?.destroy());
@@ -382,7 +384,7 @@ describe("links across registered host grammars", () => {
       for (const name of [...(fixture.dependencies ?? []), fixture.package])
         await lumine.packages.activatePackage(name);
       const grammar = lumine.grammars.grammarForScopeName(fixture.scope);
-      expect(grammar).withContext(fixture.scope).toBeDefined();
+      assert.notEqual(grammar, undefined, fixture.scope);
       editor = await lumine.workspace.open();
       editor.setText(fixture.text);
       lumine.grammars.assignLanguageMode(editor.getBuffer(), fixture.scope);
@@ -391,7 +393,7 @@ describe("links across registered host grammars", () => {
 
       const destination = fixture.destination ?? URL;
       const index = fixture.text.indexOf(destination);
-      expect(index).toBeGreaterThanOrEqual(0);
+      assert.ok(index >= 0);
       const buffer = editor.getBuffer();
       const range = new Range(
         buffer.positionForCharacterIndex(index),
@@ -400,18 +402,22 @@ describe("links across registered host grammars", () => {
       const position = buffer.positionForCharacterIndex(index + "https://".length);
       const target = await main.targetAtPosition(editor, position);
       const scopes = editor.scopeDescriptorForBufferPosition(position).getScopesArray();
-      expect(target).withContext(JSON.stringify(scopes)).toBeDefined();
+      assert.notEqual(target, undefined, JSON.stringify(scopes));
       if (!target) return;
-      expect(
+      assert.deepEqual(
         await editor.bufferRangeForScopeAtPosition(".markup.underline.link", position),
-      ).toEqual(range);
-      expect(target).toEqual({ range, url: fixture.url ?? destination });
+        range,
+      );
+      assert.deepEqual(target, { range, url: fixture.url ?? destination });
       // EOF may report the preceding scope even though it contains no character.
       if (index + destination.length < fixture.text.length)
-        expect(await main.targetAtPosition(editor, range.end)).toBeUndefined();
+        assert.equal(await main.targetAtPosition(editor, range.end), undefined);
       editor.setCursorBufferPosition(position);
       await lumine.commands.dispatch(editor.getElement(), "link:open");
-      expect(lumine.shell.openExternal).toHaveBeenCalledOnceWith(fixture.url ?? destination);
+      assert.deepEqual(
+        lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
+        [[fixture.url ?? destination]],
+      );
     });
   }
 });

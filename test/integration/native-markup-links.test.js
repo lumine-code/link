@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { Point, Range } = require("lumine");
 
 describe("native markup link boundaries", () => {
@@ -8,7 +10,7 @@ describe("native markup link boundaries", () => {
 
   let main, editor, popup;
 
-  beforeEach(async () => {
+  beforeEach(async (t) => {
     for (const name of [
       "language-hyperlink",
       "language-gfm",
@@ -19,7 +21,7 @@ describe("native markup link boundaries", () => {
     ])
       await lumine.packages.activatePackage(name);
     main = lumine.packages.getActivePackage("link").mainModule;
-    spyOn(lumine.shell, "openExternal").and.resolveTo();
+    t.mock.method(lumine.shell, "openExternal", async () => {});
   });
 
   afterEach(() => {
@@ -37,7 +39,7 @@ describe("native markup link boundaries", () => {
 
   function rangeFor(text) {
     const start = editor.getText().indexOf(text);
-    expect(start).toBeGreaterThanOrEqual(0);
+    assert.ok(start >= 0);
     const buffer = editor.getBuffer();
     return new Range(
       buffer.positionForCharacterIndex(start),
@@ -164,16 +166,23 @@ describe("native markup link boundaries", () => {
       await openText(text, scope);
       const range = rangeFor(source);
       const point = range.start.translate([0, 8]);
-      expect(await editor.bufferRangeForScopeAtPosition(".markup.underline.link", point)).toEqual(
+      assert.deepEqual(
+        await editor.bufferRangeForScopeAtPosition(".markup.underline.link", point),
         range,
       );
-      expect(await main.targetAtPosition(editor, point)).toEqual({ range, url });
+      assert.deepEqual(await main.targetAtPosition(editor, point), { range, url });
       if (range.start.column > 0)
-        expect(await main.targetAtPosition(editor, range.start.translate([0, -1]))).toBeUndefined();
-      expect(await main.targetAtPosition(editor, range.end)).toBeUndefined();
+        assert.equal(
+          await main.targetAtPosition(editor, range.start.translate([0, -1])),
+          undefined,
+        );
+      assert.equal(await main.targetAtPosition(editor, range.end), undefined);
       editor.setCursorBufferPosition(point);
       await lumine.commands.dispatch(editor.getElement(), "link:open");
-      expect(lumine.shell.openExternal).toHaveBeenCalledOnceWith(url);
+      assert.deepEqual(
+        lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
+        [[url]],
+      );
     });
   }
 
@@ -184,10 +193,10 @@ describe("native markup link boundaries", () => {
     ]) {
       await openText(source, "text.html.basic");
       const position = rangeFor("https://example.com/manual.pdf").start;
-      expect(await main.targetAtPosition(editor, position)).toBeUndefined();
+      assert.equal(await main.targetAtPosition(editor, position), undefined);
       editor.setCursorBufferPosition(position);
       await lumine.commands.dispatch(editor.getElement(), "link:open");
-      expect(lumine.shell.openExternal).not.toHaveBeenCalled();
+      assert.equal(lumine.shell.openExternal.mock.callCount(), 0);
       editor.destroy();
     }
   });
@@ -197,11 +206,11 @@ describe("native markup link boundaries", () => {
       name,
     ),
   )) {
-    it(`opens the ${name} through its actual context menu`, async () => {
+    it(`opens the ${name} through its actual context menu`, async (t) => {
       const workspace = lumine.workspace.getElement();
       workspace.style.width = "800px";
       workspace.style.height = "300px";
-      jasmine.attachToDOM(workspace);
+      globalThis.attachToDOM(workspace);
       await openText(text, scope);
       editor.setCursorBufferPosition([0, 0]);
       const clicked = rangeFor(source).start.translate([0, 10]);
@@ -216,23 +225,26 @@ describe("native markup link boundaries", () => {
       const target = element.querySelector(
         `[data-screen-row="${screen.row}"] .syntax--markup.syntax--underline.syntax--link`,
       );
-      expect(target).not.toBeNull();
+      assert.notEqual(target, null);
       popup = lumine.contextMenu.showForEvent({
         target,
         clientX: bounds.left + pixel.left + component.getBaseCharacterWidth() * 0.2,
         clientY: bounds.top + pixel.top + component.getLineHeight() / 2,
       });
       const item = popup.rootList.items.find((item) => item.template.command === "link:open");
-      expect(item).toBeDefined();
-      spyOn(main, "openLink").and.callThrough();
+      assert.notEqual(item, undefined);
+      t.mock.method(main, "openLink");
       item.element.click();
       await conditionPromise(
-        () => main.openLink.calls.count() > 0,
+        () => main.openLink.mock.callCount() > 0,
         "context-menu command dispatch",
       );
-      await main.openLink.calls.mostRecent().returnValue;
-      expect(lumine.shell.openExternal).toHaveBeenCalledOnceWith(url);
-      expect(editor.getCursorBufferPosition()).toEqual(new Point(0, 0));
+      await main.openLink.mock.calls.at(-1).result;
+      assert.deepEqual(
+        lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
+        [[url]],
+      );
+      assert.deepEqual(editor.getCursorBufferPosition(), new Point(0, 0));
     });
   }
 });

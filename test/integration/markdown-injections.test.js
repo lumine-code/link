@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("node:path");
 const { Range } = require("lumine");
 
@@ -9,7 +11,7 @@ describe("links owned by Markdown language layers", () => {
 
   let main, editor;
 
-  beforeEach(async () => {
+  beforeEach(async (t) => {
     for (const name of [
       "language-hyperlink",
       "language-gfm",
@@ -22,7 +24,7 @@ describe("links owned by Markdown language layers", () => {
       await lumine.packages.activatePackage(name);
     }
     main = lumine.packages.getActivePackage("link").mainModule;
-    spyOn(lumine.shell, "openExternal").and.resolveTo();
+    t.mock.method(lumine.shell, "openExternal", async () => {});
   });
 
   afterEach(() => editor?.destroy());
@@ -40,7 +42,7 @@ describe("links owned by Markdown language layers", () => {
     const source = editor.getText();
     let index = -1;
     for (let count = 0; count <= occurrence; count++) index = source.indexOf(text, index + 1);
-    expect(index).toBeGreaterThanOrEqual(0);
+    assert.ok(index >= 0);
     return editor.getBuffer().positionForCharacterIndex(index);
   }
 
@@ -51,19 +53,26 @@ describe("links owned by Markdown language layers", () => {
 
   async function expectWebLink(text, url, occurrence = 0) {
     const range = rangeFor(text, occurrence);
-    expect(
+    assert.deepEqual(
       await editor.bufferRangeForScopeAtPosition(".markup.underline.link", range.start),
-    ).toEqual(range);
-    expect(await main.targetAtPosition(editor, range.start)).toEqual({ range, url });
+      range,
+    );
+    assert.deepEqual(await main.targetAtPosition(editor, range.start), { range, url });
     const suggestion = await main.provideHyperclick().getSuggestionForWord(editor, text, range);
-    expect(suggestion?.range).toEqual(range);
+    assert.deepEqual(suggestion?.range, range);
     await suggestion?.callback();
-    expect(lumine.shell.openExternal).toHaveBeenCalledOnceWith(url);
-    lumine.shell.openExternal.calls.reset();
+    assert.deepEqual(
+      lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
+      [[url]],
+    );
+    lumine.shell.openExternal.mock.resetCalls();
     editor.setCursorBufferPosition(range.start);
     await lumine.commands.dispatch(editor.getElement(), "link:open");
-    expect(lumine.shell.openExternal).toHaveBeenCalledOnceWith(url);
-    lumine.shell.openExternal.calls.reset();
+    assert.deepEqual(
+      lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
+      [[url]],
+    );
+    lumine.shell.openExternal.mock.resetCalls();
     return range;
   }
 
@@ -75,7 +84,7 @@ describe("links owned by Markdown language layers", () => {
       const destination = String.raw`https://example.com/a\(b\)?a=1&amp;b=2`;
       await open(`${prefix}[docs](${destination} "Documentation")\n`);
       await expectWebLink(destination, "https://example.com/a(b)?a=1&b=2");
-      expect(await main.targetAtPosition(editor, position("Documentation"))).toBeUndefined();
+      assert.equal(await main.targetAtPosition(editor, position("Documentation")), undefined);
     });
   }
 
@@ -96,7 +105,7 @@ describe("links owned by Markdown language layers", () => {
     );
     await expectWebLink("Docs", "https://first.example/?a=1&b=2", 0);
     await expectWebLink("Docs", "https://second.example/?a=1&b=2", 1);
-    expect(await main.targetAtPosition(editor, position("Docs", 2))).toBeUndefined();
+    assert.equal(await main.targetAtPosition(editor, position("Docs", 2)), undefined);
   });
 
   it("keeps a nested Markdown fence's references separate from its host document", async () => {
@@ -125,7 +134,7 @@ describe("links owned by Markdown language layers", () => {
       "source.gfm",
       "links.md",
     );
-    expect(await main.targetAtPosition(editor, position("docs", 1))).toBeUndefined();
+    assert.equal(await main.targetAtPosition(editor, position("docs", 1)), undefined);
   });
 
   it("resolves a reference defined in a blockquote with normalized label whitespace", async () => {
@@ -136,39 +145,39 @@ describe("links owned by Markdown language layers", () => {
   });
 
   it("opens a relative Markdown destination from its enclosing IPython file", async () => {
-    const sourcePath = path.join(__dirname, "fixtures", "source.ipy");
-    const filePath = path.join(__dirname, "fixtures", "text-buffer-tree-sitter.md");
+    const sourcePath = path.join(__dirname, "../fixtures", "source.ipy");
+    const filePath = path.join(__dirname, "../fixtures", "text-buffer-tree-sitter.md");
     const destination = "text-buffer-tree-sitter.md";
     await open(`# %% [markdown]\n[guide](${destination} "Guide")`, "source.python.ipy", sourcePath);
     const range = rangeFor(destination);
-    expect(await main.targetAtPosition(editor, range.start)).toEqual({ range, filePath });
+    assert.deepEqual(await main.targetAtPosition(editor, range.start), { range, filePath });
     await main.openLink({ target: editor.getElement(), detail: { bufferPosition: range.start } });
-    expect(lumine.workspace.getActiveTextEditor().getPath()).toBe(filePath);
-    expect(lumine.shell.openExternal).not.toHaveBeenCalled();
+    assert.equal(lumine.workspace.getActiveTextEditor().getPath(), filePath);
+    assert.equal(lumine.shell.openExternal.mock.callCount(), 0);
   });
 
   it("preserves an angle autolink's literal entities inside injected Markdown", async () => {
     const url = "https://example.com/?a=1&amp;b=2";
     await open(`# %% [markdown]\n<${url}>\n`);
     const range = await expectWebLink(url, url);
-    expect(await main.targetAtPosition(editor, range.start.translate([0, -1]))).toBeUndefined();
-    expect(await main.targetAtPosition(editor, range.end)).toBeUndefined();
+    assert.equal(await main.targetAtPosition(editor, range.start.translate([0, -1])), undefined);
+    assert.equal(await main.targetAtPosition(editor, range.end), undefined);
   });
 
   it("scopes an angle destination's complete text while excluding its delimiters and title", async () => {
     const destination = "https://example.com/my docs?a=1&amp;b=2";
     await open(`# %% [markdown]\n[docs](<${destination}> "Documentation")\n`);
     const range = await expectWebLink(destination, "https://example.com/my%20docs?a=1&b=2");
-    expect(await main.targetAtPosition(editor, range.start.translate([0, -1]))).toBeUndefined();
-    expect(await main.targetAtPosition(editor, range.end)).toBeUndefined();
-    expect(await main.targetAtPosition(editor, position("Documentation"))).toBeUndefined();
+    assert.equal(await main.targetAtPosition(editor, range.start.translate([0, -1])), undefined);
+    assert.equal(await main.targetAtPosition(editor, range.end), undefined);
+    assert.equal(await main.targetAtPosition(editor, position("Documentation")), undefined);
   });
 
   it("opens a native email autolink from injected Markdown", async () => {
     await open("# %% [markdown]\n<hello@example.com>\n");
     const range = await expectWebLink("hello@example.com", "mailto:hello@example.com");
-    expect(await main.targetAtPosition(editor, range.start.translate([0, -1]))).toBeUndefined();
-    expect(await main.targetAtPosition(editor, range.end)).toBeUndefined();
+    assert.equal(await main.targetAtPosition(editor, range.start.translate([0, -1])), undefined);
+    assert.equal(await main.targetAtPosition(editor, range.end), undefined);
   });
 
   it("preserves a URL's literal text inside a Python fence hosted by Markdown", async () => {
@@ -197,7 +206,7 @@ describe("links owned by Markdown language layers", () => {
   it("does not treat bracketed prose as a resolved reference", async () => {
     await open("# %% [markdown]\n[ordinary] and [missing][]\n");
     for (const text of ["ordinary", "missing"]) {
-      expect(await main.targetAtPosition(editor, position(text))).toBeUndefined();
+      assert.equal(await main.targetAtPosition(editor, position(text)), undefined);
     }
   });
 });
