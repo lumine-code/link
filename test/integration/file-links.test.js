@@ -229,18 +229,15 @@ describe("Markdown file links", () => {
 
     await suggestion.callback();
 
-    assert.deepEqual(
-      lumine.notifications.addWarning.mock.calls.map((call) => call.arguments),
+    assert.deepEqual(globalThis.callArgs(lumine.notifications.addWarning), [
       [
-        [
-          "Unable to open the link.",
-          {
-            detail: "opener unavailable",
-            dismissable: true,
-          },
-        ],
+        "Unable to open the link.",
+        {
+          detail: "opener unavailable",
+          dismissable: true,
+        },
       ],
-    );
+    ]);
   });
 
   it("rejects invalid encodings, remote schemes, and unbased paths", () => {

@@ -74,27 +74,18 @@ describe("link package", () => {
       const editor = await openEditor("before\nhttps://github.com\nhttps://example.com");
       editor.setCursorBufferPosition([0, 0]);
       await openLinkAt(editor, [1, 9]);
-      assert.deepEqual(
-        lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-        [["https://github.com/"]],
-      );
+      assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [["https://github.com/"]]);
       assert.deepEqual(editor.getCursorBufferPosition().serialize(), [0, 0]);
 
       lumine.shell.openExternal.mock.resetCalls();
       editor.setCursorBufferPosition([2, 9]);
       await openLinkAt(editor, [1, 9]);
-      assert.deepEqual(
-        lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-        [["https://github.com/"]],
-      );
+      assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [["https://github.com/"]]);
       assert.deepEqual(editor.getCursorBufferPosition().serialize(), [2, 9]);
 
       lumine.shell.openExternal.mock.resetCalls();
       await lumine.commands.dispatch(editor.getElement(), "link:open");
-      assert.deepEqual(
-        lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-        [["https://example.com/"]],
-      );
+      assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [["https://example.com/"]]);
     });
 
     it("opens a link in the clicked editor when another editor is active", async () => {
@@ -105,10 +96,7 @@ describe("link package", () => {
       assert.equal(lumine.workspace.getActiveTextEditor(), activeEditor);
 
       await openLinkAt(clickedEditor, [1, 9]);
-      assert.deepEqual(
-        lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-        [["https://github.com/"]],
-      );
+      assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [["https://github.com/"]]);
       assert.deepEqual(clickedEditor.getCursorBufferPosition().serialize(), [0, 0]);
       assert.deepEqual(activeEditor.getCursorBufferPosition().serialize(), [0, 9]);
     });
@@ -124,10 +112,7 @@ describe("link package", () => {
       assert.ok(element.getScrollTop() > 0);
 
       await openLinkAt(editor, [30, "https://github.com".length - 1], 0.75);
-      assert.deepEqual(
-        lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-        [["https://github.com/"]],
-      );
+      assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [["https://github.com/"]]);
       assert.deepEqual(editor.getCursorBufferPosition().serialize(), [0, 0]);
     });
   });

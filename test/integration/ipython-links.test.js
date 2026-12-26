@@ -70,10 +70,7 @@ describe("links in IPython strings", () => {
 
     editor.setCursorBufferPosition(position("pdf"));
     await lumine.commands.dispatch(editor.getElement(), "link:open");
-    assert.deepEqual(
-      lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-      [[URL]],
-    );
+    assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [[URL]]);
 
     lumine.shell.openExternal.mock.resetCalls();
     editor.setCursorBufferPosition(position("Caltrans"));
@@ -94,10 +91,7 @@ describe("links in IPython strings", () => {
       assert.notEqual(suggestion, undefined);
       assert.deepEqual(suggestion.range, urlRange());
       await suggestion.callback();
-      assert.deepEqual(
-        lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-        [[URL]],
-      );
+      assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [[URL]]);
       lumine.shell.openExternal.mock.resetCalls();
     }
   });
@@ -156,10 +150,7 @@ describe("links in IPython strings", () => {
       "context-menu command dispatch",
     );
     await main.openLink.mock.calls.at(-1).result;
-    assert.deepEqual(
-      lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-      [[URL]],
-    );
+    assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [[URL]]);
     assert.deepEqual(editor.getCursorBufferPosition().serialize(), [0, 0]);
   });
 
@@ -194,10 +185,7 @@ describe("links in IPython strings", () => {
     await openString(url);
     editor.setCursorBufferPosition(position("example"));
     await lumine.commands.dispatch(editor.getElement(), "link:open");
-    assert.deepEqual(
-      lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-      [[url]],
-    );
+    assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [[url]]);
   });
 
   it("preserves a literal backslash escape in a Python URL query", async () => {
@@ -205,9 +193,6 @@ describe("links in IPython strings", () => {
     await openString(url);
     editor.setCursorBufferPosition(position("example"));
     await lumine.commands.dispatch(editor.getElement(), "link:open");
-    assert.deepEqual(
-      lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-      [[url]],
-    );
+    assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [[url]]);
   });
 });

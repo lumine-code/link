@@ -63,10 +63,7 @@ describe("link hyperclick provider", () => {
       assert.deepEqual(suggestion.range, expectedRange);
       assert.equal(lumine.shell.openExternal.mock.callCount(), 0);
       await suggestion.callback();
-      assert.deepEqual(
-        lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-        [[url]],
-      );
+      assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [[url]]);
       lumine.shell.openExternal.mock.resetCalls();
     }
     assert.equal(await query(editor, "after"), undefined);
@@ -84,10 +81,9 @@ describe("link hyperclick provider", () => {
 
     await suggestion.callback();
 
-    assert.deepEqual(
-      lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-      [["https://first.example/path"]],
-    );
+    assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [
+      ["https://first.example/path"],
+    ]);
     assert.deepEqual(editor.getCursorBufferPosition().serialize(), [0, 35]);
     assert.deepEqual(activeEditor.getCursorBufferPosition().serialize(), [0, 9]);
   });
@@ -110,10 +106,7 @@ describe("link hyperclick provider", () => {
     assert.notEqual(suggestion, undefined);
     assert.deepEqual(suggestion.range, new Range([0, 8], [0, 12]));
     await suggestion.callback();
-    assert.deepEqual(
-      lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-      [["http://example.com/"]],
-    );
+    assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [["http://example.com/"]]);
   });
 
   for (const [form, definition, expected] of [
@@ -162,18 +155,12 @@ describe("link hyperclick provider", () => {
 
       assert.notEqual(suggestion, undefined);
       await suggestion.callback();
-      assert.deepEqual(
-        lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-        [[expected]],
-      );
+      assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [[expected]]);
 
       lumine.shell.openExternal.mock.resetCalls();
       editor.setCursorBufferPosition([0, 9]);
       await lumine.commands.dispatch(editor.getElement(), "link:open");
-      assert.deepEqual(
-        lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-        [[expected]],
-      );
+      assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [[expected]]);
     });
   }
 
@@ -184,10 +171,7 @@ describe("link hyperclick provider", () => {
 
     await (await query(editor, "HeRe")).callback();
 
-    assert.deepEqual(
-      lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-      [["https://first.example/"]],
-    );
+    assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [["https://first.example/"]]);
   });
 
   it("ignores reference-shaped text inside fenced code blocks", async () => {
@@ -197,10 +181,7 @@ describe("link hyperclick provider", () => {
 
     await (await query(editor, "here")).callback();
 
-    assert.deepEqual(
-      lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-      [["https://right.example/"]],
-    );
+    assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [["https://right.example/"]]);
   });
 
   it("declines malformed or nonexistent named destinations", async () => {
@@ -239,10 +220,9 @@ describe("link hyperclick provider", () => {
 
       await (await query(editor, "here")).callback();
 
-      assert.deepEqual(
-        lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-        [["https://example.com/docs"]],
-      );
+      assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [
+        ["https://example.com/docs"],
+      ]);
     });
   }
 
@@ -274,10 +254,9 @@ describe("link hyperclick provider", () => {
     assert.notEqual(suggestion, undefined);
     assert.deepEqual(suggestion.range, new Range([0, 1], [0, 25]));
     await suggestion.callback();
-    assert.deepEqual(
-      lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-      [["mailto:hello@example.com"]],
-    );
+    assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [
+      ["mailto:hello@example.com"],
+    ]);
   });
 
   for (const [kind, url, decoded] of [
@@ -298,10 +277,7 @@ describe("link hyperclick provider", () => {
         const suggestion = await query(editor, "example");
         assert.notEqual(suggestion, undefined);
         await suggestion.callback();
-        assert.deepEqual(
-          lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-          [[url]],
-        );
+        assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [[url]]);
         lumine.shell.openExternal.mock.resetCalls();
       }
     });
@@ -311,10 +287,7 @@ describe("link hyperclick provider", () => {
       const suggestion = await query(editor, "example");
       assert.notEqual(suggestion, undefined);
       await suggestion.callback();
-      assert.deepEqual(
-        lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-        [[decoded]],
-      );
+      assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [[decoded]]);
     });
   }
 
@@ -328,18 +301,15 @@ describe("link hyperclick provider", () => {
 
     await suggestion.callback();
 
-    assert.deepEqual(
-      lumine.notifications.addWarning.mock.calls.map((call) => call.arguments),
+    assert.deepEqual(globalThis.callArgs(lumine.notifications.addWarning), [
       [
-        [
-          "Unable to open the link.",
-          {
-            detail: "browser unavailable",
-            dismissable: true,
-          },
-        ],
+        "Unable to open the link.",
+        {
+          detail: "browser unavailable",
+          dismissable: true,
+        },
       ],
-    );
+    ]);
   });
 
   it("follows its registered link through the keyboard hyperclick command", async () => {
@@ -349,10 +319,7 @@ describe("link hyperclick provider", () => {
     await lumine.commands.dispatch(editor.getElement(), "hyperclick:confirm-cursor");
     await conditionPromise(() => lumine.shell.openExternal.mock.callCount() === 1);
 
-    assert.deepEqual(
-      lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-      [["https://example.com/"]],
-    );
+    assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [["https://example.com/"]]);
     assert.deepEqual(editor.getCursorBufferPosition().serialize(), [0, 9]);
   });
 

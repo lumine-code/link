@@ -414,10 +414,9 @@ describe("links across registered host grammars", () => {
         assert.equal(await main.targetAtPosition(editor, range.end), undefined);
       editor.setCursorBufferPosition(position);
       await lumine.commands.dispatch(editor.getElement(), "link:open");
-      assert.deepEqual(
-        lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-        [[fixture.url ?? destination]],
-      );
+      assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [
+        [fixture.url ?? destination],
+      ]);
     });
   }
 });

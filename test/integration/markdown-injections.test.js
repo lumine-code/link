@@ -61,17 +61,11 @@ describe("links owned by Markdown language layers", () => {
     const suggestion = await main.provideHyperclick().getSuggestionForWord(editor, text, range);
     assert.deepEqual(suggestion?.range, range);
     await suggestion?.callback();
-    assert.deepEqual(
-      lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-      [[url]],
-    );
+    assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [[url]]);
     lumine.shell.openExternal.mock.resetCalls();
     editor.setCursorBufferPosition(range.start);
     await lumine.commands.dispatch(editor.getElement(), "link:open");
-    assert.deepEqual(
-      lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-      [[url]],
-    );
+    assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [[url]]);
     lumine.shell.openExternal.mock.resetCalls();
     return range;
   }

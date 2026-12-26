@@ -179,10 +179,7 @@ describe("native markup link boundaries", () => {
       assert.equal(await main.targetAtPosition(editor, range.end), undefined);
       editor.setCursorBufferPosition(point);
       await lumine.commands.dispatch(editor.getElement(), "link:open");
-      assert.deepEqual(
-        lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-        [[url]],
-      );
+      assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [[url]]);
     });
   }
 
@@ -240,10 +237,7 @@ describe("native markup link boundaries", () => {
         "context-menu command dispatch",
       );
       await main.openLink.mock.calls.at(-1).result;
-      assert.deepEqual(
-        lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-        [[url]],
-      );
+      assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [[url]]);
       assert.deepEqual(editor.getCursorBufferPosition(), new Point(0, 0));
     });
   }
